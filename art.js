@@ -306,11 +306,124 @@
     }
   };
 
+  /* Kue besar untuk adegan ulang tahun di halaman penerima: tiga tingkat di atas piring berkaki, lima lilin.
+     Dua lapis SVG dengan viewBox sama: badan kue (diredupkan saat lampu mati) dan api lilin (selalu terang). */
+  const CANDLES = [{ x: 228, y: 236, h: 74 }, { x: 264, y: 250, h: 64 }, { x: 300, y: 240, h: 86 }, { x: 336, y: 250, h: 64 }, { x: 372, y: 236, h: 74 }];
+
+  function cakeSVG(p) {
+    const r = rng(11), cx = 300;
+    const cream = mix(p.bg, '#ffffff', 0.82), deep = mix(p.a, '#2a0010', 0.35);
+    const tiers = [
+      { T: 452, B: 586, rx: 212, ry: 30, col: p.a, depth: 46 },
+      { T: 336, B: 458, rx: 160, ry: 24, col: p.c, depth: 40 },
+      { T: 236, B: 340, rx: 106, ry: 17, col: mix(p.a, '#ffffff', 0.42), depth: 30 }
+    ];
+    const front = (t, x, base) => base + t.ry * Math.sqrt(Math.max(0, 1 - Math.pow((x - cx) / t.rx, 2)));
+    const grad = (id, c) => `<linearGradient id="${id}" x1="0" x2="1"><stop offset="0" stop-color="${mix(c, '#ffffff', 0.2)}"/><stop offset=".5" stop-color="${c}"/><stop offset="1" stop-color="${mix(c, '#000000', 0.24)}"/></linearGradient>`;
+
+    // krim meleleh mengikuti lengkung depan tingkat kue
+    function frosting(t) {
+      const n = Math.round(t.rx * 2 / 40), w = t.rx * 2 / n;
+      let d = `M${cx - t.rx} ${t.T}A${t.rx} ${t.ry} 0 0 1 ${cx + t.rx} ${t.T}`;
+      for (let i = 0; i < n; i++) {
+        const xa = cx + t.rx - i * w, xb = xa - w, xm = (xa + xb) / 2;
+        const dd = t.depth * (r() < 0.3 ? 0.22 : 0.5 + r() * 0.8);
+        d += `C${d2(xa - w * 0.12)} ${d2(front(t, xa, t.T) + 3)} ${d2(xa - w * 0.18)} ${d2(front(t, xm, t.T) + dd)} ${d2(xm)} ${d2(front(t, xm, t.T) + dd)}`;
+        d += `S${d2(xb + w * 0.12)} ${d2(front(t, xb, t.T) + 3)} ${d2(xb)} ${d2(front(t, xb, t.T))}`;
+      }
+      return `<path d="${d}Z" fill="${cream}"/>`;
+    }
+    function body(t, i) {
+      return `<path d="M${cx - t.rx} ${t.T}V${t.B}A${t.rx} ${t.ry} 0 0 0 ${cx + t.rx} ${t.B}V${t.T}Z" fill="url(#ckT${i})"/>`;
+    }
+    const sprinkle = (x, y, col) => `<rect x="${d2(x - 6)}" y="${d2(y - 2)}" width="12" height="4.4" rx="2.2" transform="rotate(${Math.round(r() * 180)} ${d2(x)} ${d2(y)})" fill="${col}"/>`;
+
+    let s = `<svg class="cake-body" viewBox="0 0 600 700" aria-hidden="true"><defs>`;
+    tiers.forEach((t, i) => { s += grad('ckT' + i, t.col); });
+    s += grad('ckP', '#efedf4') + `</defs>`;
+    // piring berkaki
+    s += `<ellipse cx="300" cy="684" rx="122" ry="14" fill="#bdb8ca"/>`;
+    s += `<path d="M262 684C272 652 286 640 287 610H313C314 640 328 652 338 684Z" fill="url(#ckP)"/>`;
+    s += `<ellipse cx="300" cy="608" rx="266" ry="30" fill="#c9c4d6"/><ellipse cx="300" cy="599" rx="266" ry="28" fill="url(#ckP)"/>`;
+
+    tiers.forEach((t, i) => {
+      s += body(t, i);
+      if (i === 0) {
+        // untaian krim berayun dan mutiara di kaki kue
+        for (let x = cx - t.rx + 20; x < cx + t.rx - 40; x += 62) {
+          const x2 = x + 62, xm = x + 31;
+          s += `<path d="M${d2(x)} ${d2(front(t, x, 520))}Q${d2(xm)} ${d2(front(t, xm, 548))} ${d2(x2)} ${d2(front(t, x2, 520))}" fill="none" stroke="${cream}" stroke-width="6" stroke-linecap="round"/>`;
+          s += `<circle cx="${d2(x)}" cy="${d2(front(t, x, 520))}" r="7" fill="${p.b}"/>`;
+        }
+        for (let x = cx - t.rx + 14; x <= cx + t.rx - 14; x += 23) s += `<circle cx="${d2(x)}" cy="${d2(front(t, x, t.B) - 5)}" r="8.5" fill="${cream}"/>`;
+      } else if (i === 1) {
+        for (let k = 0; k < 34; k++) {
+          const x = cx - t.rx + 18 + r() * (t.rx * 2 - 36), y = front(t, x, t.T + 52 + r() * (t.B - t.T - 62));
+          s += sprinkle(x, y, [cream, p.b, p.a, '#ffffff'][k % 4]);
+        }
+        for (let x = cx - t.rx + 12; x <= cx + t.rx - 12; x += 21) s += `<circle cx="${d2(x)}" cy="${d2(front(t, x, t.B) - 4)}" r="7" fill="${cream}"/>`;
+      } else {
+        for (let row = 0; row < 2; row++) for (let x = cx - t.rx + 24 + row * 18; x < cx + t.rx - 14; x += 36) {
+          s += `<circle cx="${d2(x)}" cy="${d2(front(t, x, t.T + 50 + row * 26))}" r="6" fill="${row ? p.c : p.b}"/>`;
+        }
+      }
+      s += frosting(t);
+      s += `<ellipse cx="${cx}" cy="${t.T - 2}" rx="${t.rx * 0.9}" ry="${t.ry * 0.62}" fill="#ffffff" opacity=".28"/>`;
+      // hiasan di cincin atas yang tidak tertutup tingkat berikutnya
+      const up = tiers[i + 1];
+      if (up) {
+        [10, 30, 150, 170].forEach(deg => {
+          const a = deg * Math.PI / 180, x = cx + t.rx * 0.88 * Math.cos(a), y = t.T + t.ry * 0.5 * Math.sin(a);
+          if (Math.abs(x - cx) < up.rx + 8) return;
+          if (i === 0) s += `<circle cx="${d2(x)}" cy="${d2(y - 6)}" r="13" fill="${cream}"/><circle cx="${d2(x)}" cy="${d2(y - 10)}" r="7.5" fill="#ffffff" opacity=".7"/>`;
+          else s += `<path d="M${d2(x)} ${d2(y - 18)}q4 -14 14 -18" stroke="#3d7a3a" stroke-width="3" fill="none"/><circle cx="${d2(x)}" cy="${d2(y - 6)}" r="12" fill="${deep}"/><circle cx="${d2(x - 4)}" cy="${d2(y - 10)}" r="3.5" fill="#ffffff" opacity=".6"/>`;
+        });
+      } else {
+        for (let k = 0; k < 16; k++) {
+          const a = r() * Math.PI * 2, rr = 0.25 + r() * 0.6;
+          s += sprinkle(cx + Math.cos(a) * t.rx * rr * 0.9, t.T + Math.sin(a) * t.ry * rr * 0.8, [p.b, p.c, '#ffffff', p.a][k % 4]);
+        }
+      }
+    });
+
+    // lilin
+    const cols = [p.b, p.c, '#ffffff', p.c, p.b];
+    CANDLES.forEach((c, i) => {
+      const top = c.y - c.h;
+      s += `<rect x="${c.x - 8}" y="${top}" width="16" height="${c.h}" rx="4" fill="${cols[i]}"/>`;
+      let st = '';
+      for (let y = top + 14; y < c.y; y += 15) st += `M${c.x - 8} ${y}l16 -9`;
+      s += `<path d="${st}" stroke="${i === 2 ? p.a : '#ffffff'}" stroke-width="4.5" opacity=".75"/>`;
+      s += `<rect x="${c.x - 8}" y="${top}" width="5" height="${c.h}" rx="2.5" fill="#ffffff" opacity=".25"/>`;
+      s += `<path d="M${c.x} ${top}v-9" stroke="#3a2a22" stroke-width="2.6" stroke-linecap="round"/>`;
+    });
+    s += `</svg>`;
+
+    // api, cahaya, percikan saat menyala, dan asap setelah ditiup
+    let f = `<svg class="cake-fire" viewBox="0 0 600 700" aria-hidden="true"><defs>`;
+    f += `<radialGradient id="ckF" cx=".5" cy=".72" r=".7"><stop offset="0" stop-color="#fffbe6"/><stop offset=".42" stop-color="#ffd66b"/><stop offset="1" stop-color="#ff7a1f"/></radialGradient>`;
+    f += `<radialGradient id="ckG"><stop offset="0" stop-color="#ffd27a" stop-opacity=".8"/><stop offset=".35" stop-color="#ffb347" stop-opacity=".32"/><stop offset="1" stop-color="#ff9a3c" stop-opacity="0"/></radialGradient></defs>`;
+    CANDLES.forEach((c, i) => {
+      const x = c.x, y = c.y - c.h - 3;
+      f += `<g class="cand" style="--i:${i}">`;
+      f += `<g class="cglow"><circle cx="${x}" cy="${y - 20}" r="78" fill="url(#ckG)"/></g>`;
+      f += `<path class="csmoke" d="M${x} ${y - 4}c-11 -14 11 -26 0 -40c-11 -14 11 -26 0 -40c-9 -12 9 -22 0 -34" stroke="#d8d2e4" stroke-width="4.5" fill="none" stroke-linecap="round"/>`;
+      f += `<g class="cflame"><g class="fl">`;
+      f += `<path d="M${x} ${y - 46}C${x + 18} ${y - 19} ${x + 13} ${y} ${x} ${y}S${x - 18} ${y - 19} ${x} ${y - 46}Z" fill="url(#ckF)"/>`;
+      f += `<path d="M${x} ${y - 22}C${x + 7} ${y - 9} ${x + 6} ${y - 1} ${x} ${y - 1}S${x - 7} ${y - 9} ${x} ${y - 22}Z" fill="#fffdf2"/>`;
+      f += `<ellipse cx="${x}" cy="${y - 3}" rx="5" ry="3.5" fill="#8db6ff" opacity=".55"/></g></g>`;
+      f += star4(x, y - 50, 18, '#fff3c4', 'cspark');
+      f += `</g>`;
+    });
+    f += `</svg>`;
+    return s + f;
+  }
+
   function nextYear() { const d = new Date(); return d.getMonth() >= 9 ? d.getFullYear() + 1 : d.getFullYear(); }
 
   /* hint: ajakan di kartu sebelum momen dimainkan. ms: lama momen sampai partikel dan lagu dimulai. */
   const OCCASIONS = [
-    { id: 'ultah', name: 'Ulang tahun', title: 'Selamat Ulang Tahun', fx: 'confetti', hint: 'Ketuk kue untuk meniup lilin', ms: 900, mic: true, palettes: [
+    { id: 'ultah', name: 'Ulang tahun', title: 'Selamat Ulang Tahun', fx: 'confetti', hint: 'Ketuk kue untuk meniup lilin', ms: 900, palettes: [
       { bg: '#ffe3ec', ink: '#3b1730', a: '#ff4f79', b: '#ffc23d', c: '#2fb3a4', field: '#8a1f4a' },
       { bg: '#e5f1ff', ink: '#10305a', a: '#2e7cf6', b: '#ffcf33', c: '#ff6b6b', field: '#13407f' },
       { bg: '#2a1747', ink: '#fff1d6', a: '#ff8a3d', b: '#ffd23f', c: '#b98cff', field: '#140a26' }],
@@ -388,5 +501,5 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 630" width="${w || 900}" height="${h || 630}">${ART[id](p)}</svg>`;
   }
 
-  window.Kartu = { OCCASIONS, artSVG, mix, lum };
+  window.Kartu = { OCCASIONS, artSVG, cakeSVG, mix, lum };
 })();

@@ -20,11 +20,14 @@ dalam link itu sendiri (`#k=...`).
 
 ## Momen dan lagu
 
-Setelah amplop dibuka, penerima mengetuk kartu untuk memainkan satu momen, lalu lagu diputar:
+Setelah amplop dibuka, penerima mengetuk kartu untuk memainkan satu momen, lalu lagu diputar.
+Ulang tahun berbeda: tidak ada amplop. Penerima masuk ke ruangan gelap, menyalakan lilin di kue
+tiga tingkat sambil lagu diputar, lalu meniupnya. Lampu menyala, konfeti dan balon keluar, baru
+kartunya muncul.
 
 | Acara | Momen | Lagu |
 |---|---|---|
-| Ulang tahun | Meniup lilin (ketuk, atau tiup ke mikrofon) | Happy Birthday to You (domain publik) |
+| Ulang tahun | Kue besar dulu: nyalakan lilin, tiup, pesta, lalu kartu muncul | Happy Birthday to You (domain publik) |
 | Idul Fitri | Lentera dan jendela masjid menyala | Hari yang Fitri (melodi asli) |
 | Natal | Bintang berputar, lampu pohon berkedip | Jingle Bells (domain publik) |
 | Tahun Baru | Hitung mundur 3, 2, 1 lalu kembang api | Auld Lang Syne (domain publik) |

@@ -143,6 +143,29 @@
       <button class="btn quiet" id="makeOwn" type="button">Buat kartu sendiri</button>
     </div>
   </div>
+  <!-- Ulang tahun: kue muncul lebih dulu di ruangan gelap, kartu baru keluar setelah lilinnya ditiup -->
+  <div class="party" id="party" hidden>
+    <div class="party-glow" aria-hidden="true"></div>
+    <div class="motes" id="motes" aria-hidden="true"></div>
+    <div class="party-head">
+      <p class="party-note" id="partyNote" aria-live="polite"></p>
+      <h1 class="party-title" id="partyTitle" hidden></h1>
+    </div>
+    <div class="cake-box" id="cakeBox">
+      <div class="cake" id="cake"></div>
+      <svg class="gust" viewBox="0 0 600 700" aria-hidden="true">
+        <path style="--d:0s" d="M-60 150C90 120 200 200 330 160S560 120 660 150"/>
+        <path style="--d:.08s" d="M-60 200C80 180 220 240 340 205S540 170 660 200"/>
+        <path style="--d:.16s" d="M-60 110C110 90 230 150 360 120S560 95 660 115"/>
+        <path style="--d:.22s" d="M-60 245C100 230 230 280 350 250S550 220 660 240"/>
+      </svg>
+    </div>
+    <div class="party-controls">
+      <button class="btn primary big" id="light" type="button">Nyalakan lilin</button>
+      <button class="hint big" id="blow" type="button" hidden>Tiup lilinnya</button>
+    </div>
+    <div class="party-flash" aria-hidden="true"></div>
+  </div>
   <canvas id="rfx" class="fx full" aria-hidden="true"></canvas>
   <button class="back-edit" id="backEdit" type="button" hidden>Kembali mengedit</button>
   <button class="sound" id="sound" type="button" aria-pressed="true" hidden>

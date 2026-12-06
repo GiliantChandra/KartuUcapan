@@ -128,15 +128,47 @@
     return true;
   }
 
-  function stop() {
+  // fade: lama lagu memelan sebelum berhenti, dalam detik
+  function stop(fade) {
     if (!current) return;
-    const run = current;
+    const run = current, f = fade || 0.15;
     current = null;
     clearTimeout(run.timer);
     const now = ctx.currentTime;
     run.out.gain.setValueAtTime(run.out.gain.value, now);
-    run.out.gain.linearRampToValueAtTime(0, now + 0.15);
-    setTimeout(() => run.out.disconnect(), 400);
+    run.out.gain.linearRampToValueAtTime(0, now + f);
+    setTimeout(() => run.out.disconnect(), f * 1000 + 300);
+  }
+
+  // Efek suara pendek untuk momen ulang tahun: denting lilin menyala, tiupan, dan "ta-da" saat lampu menyala.
+  let noise = null;
+  function sfx(name, i) {
+    if (muted || !unlock()) return;
+    const t = ctx.currentTime + 0.02;
+    if (name === 'tink') {
+      bell(master, [84, 86, 88, 91, 93][(i || 0) % 5], t);
+    } else if (name === 'whoosh') {
+      if (!noise) {
+        noise = ctx.createBuffer(1, ctx.sampleRate * 1.2, ctx.sampleRate);
+        const d = noise.getChannelData(0);
+        for (let k = 0; k < d.length; k++) d[k] = Math.random() * 2 - 1;
+      }
+      const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+      src.buffer = noise;
+      bp.type = 'bandpass'; bp.Q.value = 0.8;
+      bp.frequency.setValueAtTime(380, t);
+      bp.frequency.exponentialRampToValueAtTime(1500, t + 0.35);
+      bp.frequency.exponentialRampToValueAtTime(320, t + 1.1);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.55, t + 0.12);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+      src.connect(bp); bp.connect(g); g.connect(master);
+      src.start(t); src.stop(t + 1.2);
+    } else if (name === 'tada') {
+      [72, 76, 79, 84].forEach((m, k) => bell(master, m, t + k * 0.075));
+      [72, 76, 79, 84, 88].forEach(m => bell(master, m, t + 0.42));
+      pad(master, 48, false, t + 0.42, 1.6);
+    }
   }
 
   function setMuted(v) {
@@ -151,7 +183,7 @@
   });
 
   window.Music = {
-    SONGS, play, stop, unlock, setMuted,
+    SONGS, play, stop, sfx, unlock, setMuted,
     isPlaying: () => !!current,
     playingId: () => current && current.id,
     isMuted: () => muted,

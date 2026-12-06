@@ -221,10 +221,10 @@
     const hints = document.createElement('div');
     hints.className = 'hints';
     hints.hidden = true;
-    hints.innerHTML = '<button type="button" class="hint"></button><button type="button" class="hint mic" hidden>Tiup ke mikrofon</button>';
+    hints.innerHTML = '<button type="button" class="hint"></button>';
     hintHost.prepend(hints);
     const canvas = el.querySelector('canvas'), art = el.querySelector('.art'), count = el.querySelector('.count');
-    const hint = hints.querySelector('.hint'), mic = hints.querySelector('.mic');
+    const hint = hints.querySelector('.hint');
     let artKey = '', occ = null, timers = [], playing = false;
     const later = (fn, ms) => timers.push(setTimeout(fn, ms));
     const api = {
@@ -235,7 +235,6 @@
         if (key !== artKey) { artKey = key; art.innerHTML = artSVG(s.o, palOf(s)); }
         el.dataset.o = s.o;
         hint.textContent = occ.hint;
-        mic.hidden = !occ.mic || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
         canvas.setAttribute('aria-label', `Kartu ${occ.name}: ${s.title}. ${s.msg}`);
         await renderTo(canvas, s, true);
       },
@@ -248,11 +247,23 @@
         hints.hidden = false;
       },
       isArmed: () => el.classList.contains('armed'),
+      // Diam di keadaan awal tanpa ajakan (dipakai alur kue ulang tahun sebelum kartunya muncul).
+      rest() {
+        timers.splice(0).forEach(clearTimeout);
+        playing = false; count.textContent = '';
+        el.classList.remove('armed', 'done');
+        hints.hidden = true;
+      },
+      // Langsung ke keadaan akhir, tanpa ajakan.
+      settle() {
+        el.classList.remove('armed');
+        el.classList.add('done');
+        hints.hidden = true;
+      },
       hint,
       play(onDone) {
         if (playing || !occ) return;
         playing = true;
-        stopMic();
         const o = occ;
         hints.hidden = true;
         let wait = 0;
@@ -269,43 +280,7 @@
     const tap = e => { e.stopPropagation(); if (el.classList.contains('armed')) onTap(api); };
     art.addEventListener('click', tap);
     hint.addEventListener('click', tap);
-    mic.addEventListener('click', e => { e.stopPropagation(); listenForBlow(() => { if (el.classList.contains('armed')) onTap(api); }, mic); });
     return api;
-  }
-
-  // ---------- Meniup lilin lewat mikrofon ----------
-  let micStream = null, micTimer = 0;
-  function stopMic() {
-    clearInterval(micTimer);
-    if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
-  }
-  async function listenForBlow(onBlow, btn) {
-    stopMic();
-    const label = btn.textContent;
-    try {
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (e) {
-      toast('Mikrofon tidak bisa dipakai. Ketuk kuenya saja.');
-      return;
-    }
-    const ac = window.Music.unlock();
-    if (!ac) { stopMic(); return; }
-    const src = ac.createMediaStreamSource(micStream), an = ac.createAnalyser();
-    an.fftSize = 1024;
-    src.connect(an);
-    const buf = new Float32Array(an.fftSize);
-    let loud = 0;
-    const started = Date.now();
-    btn.textContent = 'Tiup sekarang...';
-    micTimer = setInterval(() => {
-      an.getFloatTimeDomainData(buf);
-      let sum = 0;
-      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-      const rms = Math.sqrt(sum / buf.length);
-      loud = rms > 0.12 ? loud + 1 : 0;
-      if (loud >= 4) { stopMic(); src.disconnect(); btn.textContent = label; onBlow(); }
-      else if (Date.now() - started > 12000) { stopMic(); src.disconnect(); btn.textContent = label; toast('Tiupan belum terdengar. Coba lagi, atau ketuk kuenya.'); }
-    }, 50);
   }
 
   // ---------- Partikel ----------
@@ -330,6 +305,12 @@
         case 'caps': return { x: rnd(w * 0.2, w * 0.8), y: h + 20, vx: rnd(-90, 90), vy: rnd(-h * 1.1, -h * 0.75), g: h * 0.9, rot: rnd(0, 6), vr: rnd(-4, 4), s: rnd(12, 20) * k, c: pick([mix(p.ink, '#000000', 0.2), p.b]), tassel: p.a, life: 4 };
         case 'petals': return { x: rnd(0, w), y: rnd(-30, -5), vx: rnd(-30, 30), vy: rnd(50, 110), rot: rnd(0, 6), vr: rnd(-2, 2), s: rnd(6, 11) * k, c: pick([p.a, mix(p.a, '#ffffff', 0.5), '#ffffff']), life: 9, sway: rnd(0, 6) };
         case 'hearts': return { x: rnd(0, w), y: h + 20, vx: rnd(-12, 12), vy: rnd(-110, -60), s: rnd(8, 15) * k, c: pick([p.a, p.c]), life: 7, sway: rnd(0, 6) };
+        case 'cannons': {
+          const left = Math.random() < 0.5;
+          return { kind: 'confetti', x: left ? -10 : w + 10, y: h + 10, vx: (left ? 1 : -1) * rnd(0.15, 0.85) * w, vy: -rnd(1.3, 2) * h, g: h * 0.55, drag: 1.8,
+            rot: rnd(0, 6), vr: rnd(-9, 9), s: rnd(6, 11) * k, c: pick(cols.concat('#ffffff', '#ffffff')), life: rnd(4.5, 6.5) };
+        }
+        case 'balloons': return { x: rnd(w * 0.04, w * 0.96), y: h + 50, vx: rnd(-8, 8), vy: -rnd(80, 140) * k, s: rnd(20, 30) * k, c: pick([p.a, p.b, p.c, mix(p.a, '#ffffff', 0.4)]), life: 16, sway: rnd(0, 6) };
         default: return null;
       }
     }
@@ -382,6 +363,12 @@
           ctx.fillRect(-s * 0.5, s * 0.1, s, s * 0.45);
           ctx.strokeStyle = q.tassel; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(s * 0.8, s * 0.25); ctx.lineTo(s * 0.8, s * 0.8); ctx.stroke(); break;
         case 'petals': ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.55, 0, 0, 7); ctx.fill(); break;
+        case 'balloons':
+          ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(0, s); ctx.quadraticCurveTo(Math.sin(q.age * 3) * s * 0.5, s * 2.2, 0, s * 3.4); ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(0, 0, s * 0.84, s, 0, 0, 7); ctx.fill();
+          ctx.beginPath(); ctx.moveTo(0, s * 0.92); ctx.lineTo(-s * 0.14, s * 1.14); ctx.lineTo(s * 0.14, s * 1.14); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,.38)'; ctx.beginPath(); ctx.ellipse(-s * 0.32, -s * 0.38, s * 0.16, s * 0.3, -0.5, 0, 7); ctx.fill(); break;
         case 'hearts':
           ctx.beginPath(); ctx.moveTo(0, s * 0.35); ctx.bezierCurveTo(-s * 1.2, -s * 0.4, -s * 0.5, -s * 1.1, 0, -s * 0.45); ctx.bezierCurveTo(s * 0.5, -s * 1.1, s * 1.2, -s * 0.4, 0, s * 0.35); ctx.fill(); break;
       }
@@ -391,12 +378,12 @@
       burst(kind, p, scale) {
         if (reduceMotion.matches) return;
         size();
-        const n = Math.round(({ confetti: 110, snow: 120, stars: 40, lanterns: 22, caps: 16, petals: 70, hearts: 34, fireworks: 6 })[kind] * (scale || 1));
-        const span = kind === 'caps' ? 0.6 : 2.4;
+        const n = Math.round(({ confetti: 110, snow: 120, stars: 40, lanterns: 22, caps: 16, petals: 70, hearts: 34, fireworks: 6, cannons: 170, balloons: 16 })[kind] * (scale || 1));
+        const span = kind === 'caps' ? 0.6 : kind === 'cannons' ? 0.35 : 2.4;
         for (let i = 0; i < n; i++) {
           spawns.push({ t: Math.random() * span * (kind === 'fireworks' ? 1.2 : 1), fn: () => {
             if (kind === 'fireworks') { firework(p); return; }
-            const q = make(kind, p); if (q) { q.kind = kind; q.age = 0; parts.push(q); }
+            const q = make(kind, p); if (q) { q.kind = q.kind || kind; q.age = 0; parts.push(q); }
           } });
         }
         if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
@@ -590,10 +577,12 @@
     showAfter();
   }), document.querySelector('.receive-actions'));
   function showAfter() { els.after.hidden = false; }
+  const wantSound = () => !!(received && received.music && Music.supported());
   function startMusic() {
-    if (!received || !received.music || !Music.supported()) return;
+    if (!wantSound()) return;
     if (Music.play(received.o, { loop: true })) { els.sound.hidden = false; setSound(!Music.isMuted()); }
   }
+  const sfx = (name, i) => { if (wantSound()) Music.sfx(name, i); };
   function setSound(on) {
     Music.setMuted(!on);
     els.sound.setAttribute('aria-pressed', String(on));
@@ -610,8 +599,11 @@
     const o = occOf(s), p = palOf(s);
     document.documentElement.style.setProperty('--field', p.field);
     els.maker.hidden = true; els.receive.hidden = false; mini.classList.remove('show');
-    els.scene.className = 'scene';
-    els.after.hidden = true; els.open.hidden = false;
+    const cakeFlow = s.o === 'ultah';
+    els.scene.className = cakeFlow ? 'scene cakeflow' : 'scene';
+    els.after.hidden = true; els.open.hidden = cakeFlow;
+    party.el.hidden = !cakeFlow;
+    if (cakeFlow) setupParty(s);
     els.backEdit.hidden = !fromMaker;
     $('envTo').textContent = s.to.trim() || 'Kamu';
     $('sceneNote').textContent = s.from.trim() ? `${s.from.trim()} mengirimimu kartu` : 'Ada kartu untukmu';
@@ -619,13 +611,97 @@
     $('envStamp').innerHTML = `<span class="stamp" style="background:${p.bg}">${artSVG(o.id, p)}</span>`;
     $('envPostDate').textContent = formatDate(s.date || todayStr(), true);
     recvFace.set(s);
-    recvFace.arm();
+    if (cakeFlow) recvFace.rest(); else recvFace.arm();
     document.title = s.to.trim() ? `Kartu untuk ${s.to.trim()}` : 'Ada kartu untukmu';
     window.scrollTo(0, 0);
-    els.open.focus({ preventScroll: true });
+    (cakeFlow ? party.light : els.open).focus({ preventScroll: true });
   }
+
+  // ---------- Ulang tahun: kue dulu, kartu kemudian ----------
+  const party = { el: $('party'), note: $('partyNote'), title: $('partyTitle'), cake: $('cake'), box: $('cakeBox'), light: $('light'), blow: $('blow') };
+  $('motes').innerHTML = Array.from({ length: 16 }, (_, i) =>
+    `<i class="mote" style="left:${(18 + Math.random() * 64).toFixed(1)}%;top:${(22 + Math.random() * 50).toFixed(1)}%;--s:${(2 + Math.random() * 3).toFixed(1)}px;--d:${(-i * 0.45).toFixed(2)}s"></i>`).join('');
+  const P = cls => party.el.classList.add(cls);
+  function setNote(small, big) {
+    party.note.textContent = '';
+    if (small) { const el = document.createElement('small'); el.textContent = small; party.note.appendChild(el); }
+    party.note.appendChild(document.createTextNode(big));
+  }
+  function setupParty(s) {
+    const to = s.to.trim(), from = s.from.trim();
+    party.el.className = 'party';
+    party.cake.innerHTML = window.Kartu.cakeSVG(palOf(s));
+    setNote(to ? 'Untuk ' + to : '', from ? `${from} menyiapkan kejutan untukmu` : 'Ada kejutan untukmu');
+    // judul dipecah per huruf supaya bisa melompat satu per satu, tapi baris tetap patah di antara kata
+    const text = to ? `Selamat ulang tahun, ${to}!` : 'Selamat ulang tahun!';
+    party.title.textContent = '';
+    party.title.setAttribute('aria-label', text);
+    party.title.style.fontFamily = (FONTS[s.f] || FONTS[0]).css;
+    let n = 0;
+    text.split(' ').forEach((word, wi) => {
+      if (wi) party.title.appendChild(document.createTextNode(' '));
+      const w = document.createElement('span');
+      w.className = 'w'; w.setAttribute('aria-hidden', 'true');
+      Array.from(word).forEach(ch => {
+        const c = document.createElement('span');
+        c.className = 'ch'; c.style.setProperty('--i', n++); c.textContent = ch;
+        w.appendChild(c);
+      });
+      party.title.appendChild(w);
+    });
+    party.title.hidden = true;
+    party.light.hidden = false; party.blow.hidden = true;
+  }
+  function lightCandles() {
+    if (party.el.hidden || party.el.classList.contains('on')) return;
+    Music.unlock(); // ketukan ini membuka izin audio di browser HP
+    party.light.hidden = true;
+    const rm = reduceMotion.matches;
+    P('on');
+    later(() => {
+      P('lit');
+      for (let i = 0; i < 5; i++) later(() => sfx('tink', i), rm ? 0 : 200 + i * 350);
+      later(startMusic, rm ? 0 : 1500); // lagu dinyanyikan selagi lilin menyala
+    }, rm ? 0 : 900);
+    later(() => {
+      P('ready');
+      setNote('', 'Pejamkan mata, buat permohonan, lalu tiup lilinnya');
+      party.blow.hidden = false;
+      party.blow.focus({ preventScroll: true });
+    }, rm ? 0 : 3100);
+  }
+  function blowCandles() {
+    if (!party.el.classList.contains('ready') || party.el.classList.contains('blow')) return;
+    const rm = reduceMotion.matches, p = palOf(received);
+    party.blow.hidden = true;
+    P('blow');
+    sfx('whoosh');
+    Music.stop(1);
+    later(() => P('out'), rm ? 0 : 1350);
+    later(() => {
+      P('bright');
+      party.title.hidden = false;
+      sfx('tada');
+      rfx.burst('cannons', p);
+      rfx.burst('balloons', p);
+    }, rm ? 0 : 2000);
+    later(() => {
+      P('away');
+      els.scene.classList.add('opening', 'lifted', 'rising', 'done');
+      recvFace.settle();
+    }, rm ? 0 : 4800);
+    later(() => {
+      party.el.hidden = true;
+      startMusic();
+      showAfter();
+      $('rDownload').focus({ preventScroll: true });
+    }, rm ? 0 : 5900);
+  }
+  party.light.addEventListener('click', lightCandles);
+  party.blow.addEventListener('click', blowCandles);
+  party.box.addEventListener('click', blowCandles);
   function openEnvelope() {
-    if (!received || els.scene.classList.contains('opening')) return;
+    if (!received || !party.el.hidden || els.scene.classList.contains('opening')) return;
     els.open.hidden = true;
     Music.unlock(); // ketukan ini membuka izin audio di browser HP
     // Tanpa animasi: kartu langsung tampil utuh dan lagu langsung diputar.
@@ -648,8 +724,8 @@
     timers.splice(0).forEach(clearTimeout);
     rfx.stop();
     Music.stop();
-    stopMic();
     els.sound.hidden = true;
+    party.el.hidden = true;
     makerFace.arm();
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     els.receive.hidden = true; els.maker.hidden = false;
