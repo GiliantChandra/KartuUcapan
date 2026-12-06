@@ -881,14 +881,18 @@
     $("stageHints"),
   );
 
+  const DEFAULT_NAMES = { to: "", from: "Giliant" };
   let state =
     (() => {
       try {
-        return clean(JSON.parse(localStorage.getItem(STORE)));
+        const saved = clean(JSON.parse(localStorage.getItem(STORE)));
+        // draf lama yang masih memakai contoh nama sebelumnya ikut diganti ke nama bawaan yang baru
+        if (saved && saved.to === "Rina" && saved.from === "Dimas") Object.assign(saved, DEFAULT_NAMES);
+        return saved;
       } catch (e) {
         return null;
       }
-    })() || fresh(0, { to: "Rina", from: "Dimas" });
+    })() || fresh(0, DEFAULT_NAMES);
   let received = null;
 
   function save() {
