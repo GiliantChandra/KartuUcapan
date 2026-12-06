@@ -28,7 +28,7 @@
 
   function fresh(oi, names) {
     const o = OCCASIONS[oi || 0];
-    return { o: o.id, p: 0, f: 0, to: names ? names.to : '', from: names ? names.from : '', title: o.title, msg: o.messages[0], mi: 0, date: '', titleEdited: false, msgEdited: false };
+    return { o: o.id, p: 0, f: 0, to: names ? names.to : '', from: names ? names.from : '', title: o.title, msg: o.messages[0], mi: 0, date: '', music: true, titleEdited: false, msgEdited: false };
   }
   function clean(raw) {
     if (!raw || typeof raw !== 'object') return null;
@@ -37,12 +37,13 @@
     const str = (v, n) => (typeof v === 'string' ? v : '').slice(0, n);
     const int = (v, max) => Number.isInteger(v) && v >= 0 && v <= max ? v : 0;
     return { ...fresh(oi), p: int(raw.p, 2), f: int(raw.f, 2), to: str(raw.to, 40), from: str(raw.from, 40), title: str(raw.title, 48), msg: str(raw.msg, MAX_MSG),
-      mi: int(raw.mi, 9), date: /^\d{4}-\d{2}-\d{2}$/.test(raw.date || '') ? raw.date : '', titleEdited: !!raw.titleEdited, msgEdited: !!raw.msgEdited };
+      mi: int(raw.mi, 9), date: /^\d{4}-\d{2}-\d{2}$/.test(raw.date || '') ? raw.date : '', music: raw.music !== false && raw.music !== 0,
+      titleEdited: !!raw.titleEdited, msgEdited: !!raw.msgEdited };
   }
 
   // ---------- Link berbagi: isi kartu dikodekan di hash ----------
   function encode(s) {
-    const bytes = new TextEncoder().encode(JSON.stringify({ o: s.o, p: s.p, f: s.f, t: s.to, r: s.from, h: s.title, m: s.msg, d: s.date }));
+    const bytes = new TextEncoder().encode(JSON.stringify({ o: s.o, p: s.p, f: s.f, t: s.to, r: s.from, h: s.title, m: s.msg, d: s.date, l: s.music ? 1 : 0 }));
     let bin = '';
     bytes.forEach(b => { bin += String.fromCharCode(b); });
     return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -51,7 +52,7 @@
     try {
       const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
       const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))));
-      return clean({ o: o.o, p: o.p, f: o.f, to: o.t, from: o.r, title: o.h, msg: o.m, date: o.d, titleEdited: true, msgEdited: true });
+      return clean({ o: o.o, p: o.p, f: o.f, to: o.t, from: o.r, title: o.h, msg: o.m, date: o.d, music: o.l, titleEdited: true, msgEdited: true });
     } catch (e) { return null; }
   }
   const shareUrl = s => location.origin + location.pathname + '#k=' + encode(s);
@@ -202,9 +203,109 @@
     ctx.restore();
   }
 
-  async function renderTo(canvas, s) {
-    const [img] = await Promise.all([artImage(s), loadFonts(FONTS[s.f] || FONTS[0])]);
-    paint(canvas.getContext('2d'), s, img);
+  // noArt: ilustrasi tidak digambar di canvas karena sudah tampil sebagai SVG bergerak di atasnya.
+  async function renderTo(canvas, s, noArt) {
+    const [img] = await Promise.all([noArt ? null : artImage(s), loadFonts(FONTS[s.f] || FONTS[0])]);
+    const ctx = canvas.getContext('2d'), k = canvas.width / W;
+    ctx.setTransform(k, 0, 0, k, 0, 0);
+    paint(ctx, s, img);
+  }
+
+  // ---------- Kartu hidup: canvas + ilustrasi SVG + momen interaktif ----------
+  // hintHost: tempat tombol ajakan, di luar kartu supaya ilustrasinya tidak tertutup.
+  function Face(host, onTap, hintHost) {
+    const el = document.createElement('div');
+    el.className = 'face';
+    el.innerHTML = '<canvas width="1080" height="1350" role="img"></canvas><div class="art" aria-hidden="true"></div><div class="count" aria-hidden="true"></div>';
+    host.appendChild(el);
+    const hints = document.createElement('div');
+    hints.className = 'hints';
+    hints.hidden = true;
+    hints.innerHTML = '<button type="button" class="hint"></button><button type="button" class="hint mic" hidden>Tiup ke mikrofon</button>';
+    hintHost.prepend(hints);
+    const canvas = el.querySelector('canvas'), art = el.querySelector('.art'), count = el.querySelector('.count');
+    const hint = hints.querySelector('.hint'), mic = hints.querySelector('.mic');
+    let artKey = '', occ = null, timers = [], playing = false;
+    const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+    const api = {
+      el, canvas,
+      async set(s) {
+        occ = occOf(s);
+        const key = s.o + s.p;
+        if (key !== artKey) { artKey = key; art.innerHTML = artSVG(s.o, palOf(s)); }
+        el.dataset.o = s.o;
+        hint.textContent = occ.hint;
+        mic.hidden = !occ.mic || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+        canvas.setAttribute('aria-label', `Kartu ${occ.name}: ${s.title}. ${s.msg}`);
+        await renderTo(canvas, s, true);
+      },
+      arm() {
+        timers.splice(0).forEach(clearTimeout);
+        playing = false; count.textContent = '';
+        el.classList.remove('done');
+        if (reduceMotion.matches) { el.classList.remove('armed'); hints.hidden = true; return; }
+        el.classList.add('armed');
+        hints.hidden = false;
+      },
+      isArmed: () => el.classList.contains('armed'),
+      hint,
+      play(onDone) {
+        if (playing || !occ) return;
+        playing = true;
+        stopMic();
+        const o = occ;
+        hints.hidden = true;
+        let wait = 0;
+        // Selama hitung mundur kartu tetap dalam keadaan awal (langit kosong), baru setelah itu momennya dimulai.
+        if (o.countdown && !reduceMotion.matches) {
+          ['3', '2', '1'].forEach((n, i) => later(() => { count.innerHTML = `<span>${n}</span>`; }, i * 750));
+          wait = 2250;
+        }
+        const start = () => { count.textContent = ''; el.classList.remove('armed'); el.classList.add('done'); };
+        if (wait) later(start, wait); else start();
+        later(() => { playing = false; if (onDone) onDone(o); }, wait + (reduceMotion.matches ? 0 : o.ms));
+      }
+    };
+    const tap = e => { e.stopPropagation(); if (el.classList.contains('armed')) onTap(api); };
+    art.addEventListener('click', tap);
+    hint.addEventListener('click', tap);
+    mic.addEventListener('click', e => { e.stopPropagation(); listenForBlow(() => { if (el.classList.contains('armed')) onTap(api); }, mic); });
+    return api;
+  }
+
+  // ---------- Meniup lilin lewat mikrofon ----------
+  let micStream = null, micTimer = 0;
+  function stopMic() {
+    clearInterval(micTimer);
+    if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  }
+  async function listenForBlow(onBlow, btn) {
+    stopMic();
+    const label = btn.textContent;
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      toast('Mikrofon tidak bisa dipakai. Ketuk kuenya saja.');
+      return;
+    }
+    const ac = window.Music.unlock();
+    if (!ac) { stopMic(); return; }
+    const src = ac.createMediaStreamSource(micStream), an = ac.createAnalyser();
+    an.fftSize = 1024;
+    src.connect(an);
+    const buf = new Float32Array(an.fftSize);
+    let loud = 0;
+    const started = Date.now();
+    btn.textContent = 'Tiup sekarang...';
+    micTimer = setInterval(() => {
+      an.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const rms = Math.sqrt(sum / buf.length);
+      loud = rms > 0.12 ? loud + 1 : 0;
+      if (loud >= 4) { stopMic(); src.disconnect(); btn.textContent = label; onBlow(); }
+      else if (Date.now() - started > 12000) { stopMic(); src.disconnect(); btn.textContent = label; toast('Tiupan belum terdengar. Coba lagi, atau ketuk kuenya.'); }
+    }, 50);
   }
 
   // ---------- Partikel ----------
@@ -306,11 +407,21 @@
 
   // ---------- Pembuat kartu ----------
   const els = {
-    maker: $('maker'), receive: $('receive'), card: $('card'), stamps: $('stamps'), swatches: $('swatches'), fonts: $('fonts'),
+    maker: $('maker'), receive: $('receive'), stamps: $('stamps'), swatches: $('swatches'), fonts: $('fonts'),
     to: $('to'), from: $('from'), title: $('title'), msg: $('msg'), count: $('count'), useDate: $('useDate'), date: $('date'),
-    wa: $('waLink'), toast: $('toast'), scene: $('scene'), envCard: $('envCard'), after: $('after'), open: $('open'), backEdit: $('backEdit')
+    wa: $('waLink'), toast: $('toast'), scene: $('scene'), envCard: $('envCard'), after: $('after'), open: $('open'), backEdit: $('backEdit'),
+    songPlay: $('songPlay'), useMusic: $('useMusic'), sound: $('sound')
   };
   const fx = FX($('fx')), rfx = FX($('rfx'));
+  const Music = window.Music;
+
+  // Kartu di meja pembuat: ketuk untuk mencoba momennya, lalu kembali siap setelah beberapa detik.
+  let rearmTimer = 0;
+  const makerFace = Face($('cardWrap'), face => face.play(o => {
+    fx.burst(o.fx, palOf(state), 0.8);
+    clearTimeout(rearmTimer);
+    rearmTimer = setTimeout(() => face.arm(), 4500);
+  }), $('stageHints'));
 
   let state = (() => { try { return clean(JSON.parse(localStorage.getItem(STORE))); } catch (e) { return null; } })() || fresh(0, { to: 'Rina', from: 'Dimas' });
   let received = null;
@@ -333,6 +444,11 @@
     els.useDate.checked = !!state.date; els.date.hidden = !state.date; els.date.value = state.date || todayStr();
     [...els.stamps.children].forEach((b, i) => b.setAttribute('aria-checked', String(i === occIndex(state.o))));
     [...els.fonts.children].forEach((b, i) => b.setAttribute('aria-checked', String(i === state.f)));
+    els.useMusic.checked = state.music;
+    const song = Music.SONGS[state.o];
+    $('songTitle').textContent = song.title;
+    $('songCredit').textContent = song.credit;
+    els.songPlay.setAttribute('aria-pressed', String(Music.playingId() === state.o));
     buildSwatches();
     updateCount();
   }
@@ -348,9 +464,9 @@
       pending = 0;
       const snap = { ...state };
       document.documentElement.style.setProperty('--field', palOf(snap).field);
-      await renderTo(els.card, snap);
-      els.card.setAttribute('aria-label', `Kartu ${occOf(snap).name}: ${snap.title}. ${snap.msg}`);
-      drawMini();
+      await makerFace.set(snap);
+      if (mini.classList.contains('show')) renderTo(miniCanvas, snap);
+      else miniDirty = true;
       const url = shareUrl(snap);
       els.wa.href = 'https://wa.me/?text=' + encodeURIComponent(`Ada kartu untukmu${snap.to.trim() ? ', ' + snap.to.trim() : ''}! Buka di sini: ${url}`);
     });
@@ -363,10 +479,21 @@
     const patch = { o: o.id, p: 0 };
     if (!state.titleEdited) patch.title = o.title;
     if (!state.msgEdited) { patch.msg = o.messages[0]; patch.mi = 0; }
+    if (Music.isPlaying()) Music.stop();
     change(patch);
     syncForm();
+    clearTimeout(rearmTimer);
+    makerFace.arm();
     fx.burst(o.fx, palOf(state), 0.7);
   }
+
+  els.useMusic.addEventListener('change', () => change({ music: els.useMusic.checked }));
+  els.songPlay.addEventListener('click', () => {
+    if (Music.playingId() === state.o) { Music.stop(); els.songPlay.setAttribute('aria-pressed', 'false'); return; }
+    const ok = Music.play(state.o, { onend: () => els.songPlay.setAttribute('aria-pressed', 'false') });
+    els.songPlay.setAttribute('aria-pressed', String(ok));
+    if (!ok) toast('Browser ini tidak bisa memutar lagu.');
+  });
 
   els.stamps.addEventListener('click', e => { const b = e.target.closest('.stamp-btn'); if (b) setOccasion(+b.dataset.i); });
   els.swatches.addEventListener('click', e => { const b = e.target.closest('.swatch'); if (b) { change({ p: +b.dataset.i }); buildSwatches(); } });
@@ -446,17 +573,40 @@
   mini.appendChild(miniCanvas);
   document.body.appendChild(mini);
   mini.addEventListener('click', () => $('stage').scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth' }));
-  function drawMini() { miniCanvas.getContext('2d').drawImage(els.card, 0, 0, 216, 270); }
-  const miniObserver = new IntersectionObserver(([en]) => mini.classList.toggle('show', !en.isIntersecting && !els.maker.hidden), { threshold: 0.15 });
-  miniObserver.observe(els.card);
+  let miniDirty = true;
+  const miniObserver = new IntersectionObserver(([en]) => {
+    const show = !en.isIntersecting && !els.maker.hidden;
+    mini.classList.toggle('show', show);
+    if (show && miniDirty) { miniDirty = false; renderTo(miniCanvas, { ...state }); }
+  }, { threshold: 0.15 });
+  miniObserver.observe(makerFace.el);
 
   // ---------- Penerima ----------
   const timers = [];
   function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+  const recvFace = Face(els.envCard, face => face.play(o => {
+    rfx.burst(o.fx, palOf(received), 1.2);
+    startMusic();
+    showAfter();
+  }), document.querySelector('.receive-actions'));
+  function showAfter() { els.after.hidden = false; }
+  function startMusic() {
+    if (!received || !received.music || !Music.supported()) return;
+    if (Music.play(received.o, { loop: true })) { els.sound.hidden = false; setSound(!Music.isMuted()); }
+  }
+  function setSound(on) {
+    Music.setMuted(!on);
+    els.sound.setAttribute('aria-pressed', String(on));
+    $('soundLabel').textContent = on ? 'Matikan lagu' : 'Nyalakan lagu';
+  }
+  els.sound.addEventListener('click', () => setSound(els.sound.getAttribute('aria-pressed') !== 'true'));
+
   function openReceive(s, fromMaker) {
     received = s;
     timers.splice(0).forEach(clearTimeout);
     rfx.stop();
+    Music.stop();
+    els.sound.hidden = true;
     const o = occOf(s), p = palOf(s);
     document.documentElement.style.setProperty('--field', p.field);
     els.maker.hidden = true; els.receive.hidden = false; mini.classList.remove('show');
@@ -468,24 +618,26 @@
     $('envFrom').textContent = s.from.trim() ? 'dari ' + s.from.trim() : '';
     $('envStamp').innerHTML = `<span class="stamp" style="background:${p.bg}">${artSVG(o.id, p)}</span>`;
     $('envPostDate').textContent = formatDate(s.date || todayStr(), true);
-    let c = els.envCard.querySelector('canvas');
-    if (!c) { c = document.createElement('canvas'); c.width = W; c.height = H; c.setAttribute('role', 'img'); els.envCard.appendChild(c); }
-    c.setAttribute('aria-label', `Kartu ${o.name}: ${s.title}. ${s.msg}`);
-    renderTo(c, s);
+    recvFace.set(s);
+    recvFace.arm();
     document.title = s.to.trim() ? `Kartu untuk ${s.to.trim()}` : 'Ada kartu untukmu';
     window.scrollTo(0, 0);
     els.open.focus({ preventScroll: true });
   }
   function openEnvelope() {
     if (!received || els.scene.classList.contains('opening')) return;
-    const o = occOf(received), p = palOf(received);
     els.open.hidden = true;
-    const finish = () => { els.after.hidden = false; $('rDownload').focus({ preventScroll: true }); };
+    Music.unlock(); // ketukan ini membuka izin audio di browser HP
+    // Tanpa animasi: kartu langsung tampil utuh dan lagu langsung diputar.
+    const finish = () => {
+      if (recvFace.isArmed()) recvFace.hint.focus({ preventScroll: true });
+      else { startMusic(); showAfter(); $('rDownload').focus({ preventScroll: true }); }
+    };
     if (reduceMotion.matches) { els.scene.classList.add('opening', 'lifted', 'rising', 'done'); finish(); return; }
     els.scene.classList.add('opening');
     later(() => els.scene.classList.add('lifted'), 320);
     later(() => els.scene.classList.add('rising'), 600);
-    later(() => { els.scene.classList.add('done'); rfx.burst(o.fx, p, 1.2); }, 1350);
+    later(() => els.scene.classList.add('done'), 1350);
     later(finish, 2100);
   }
   els.open.addEventListener('click', openEnvelope);
@@ -495,6 +647,10 @@
   function showMaker() {
     timers.splice(0).forEach(clearTimeout);
     rfx.stop();
+    Music.stop();
+    stopMic();
+    els.sound.hidden = true;
+    makerFace.arm();
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     els.receive.hidden = true; els.maker.hidden = false;
     document.title = 'Kartu Ucapan';
