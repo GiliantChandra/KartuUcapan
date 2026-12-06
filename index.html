@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kartu Ucapan</title>
+<meta name="description" content="Buat kartu ucapan beranimasi untuk ulang tahun, Lebaran, Natal, Imlek, wisuda dan lainnya, lalu kirim lewat link.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&family=Familjen+Grotesk:wght@400;600;700&family=Fredoka:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Pembuat kartu -->
+<div id="maker" class="maker">
+  <header class="top">
+    <a class="brand" href="./" aria-label="Kartu Ucapan, beranda">
+      <svg viewBox="0 0 40 28" aria-hidden="true"><rect x="1" y="1" width="38" height="26" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M2 3l18 13L38 3" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      Kartu Ucapan
+    </a>
+    <p class="tagline">Tulis, pilih gambar, kirim lewat link.</p>
+  </header>
+
+  <main class="desk-layout">
+    <section class="stage" id="stage" aria-label="Pratinjau kartu">
+      <div class="card-wrap">
+        <canvas id="card" width="1080" height="1350" role="img" aria-label="Pratinjau kartu"></canvas>
+        <canvas id="fx" class="fx" aria-hidden="true"></canvas>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="copyLink" type="button">Salin link kartu</button>
+        <a class="btn" id="waLink" href="#" target="_blank" rel="noopener">Kirim lewat WhatsApp</a>
+        <button class="btn" id="download" type="button">Unduh gambar</button>
+        <button class="btn quiet" id="preview" type="button">Lihat sebagai penerima</button>
+      </div>
+    </section>
+
+    <form class="panel" id="form" autocomplete="off" novalidate>
+      <fieldset class="group">
+        <legend>Acara</legend>
+        <div class="stamps" id="stamps" role="radiogroup" aria-label="Pilih acara"></div>
+      </fieldset>
+
+      <div class="row2">
+        <label class="field">
+          <span>Untuk</span>
+          <input id="to" name="to" type="text" maxlength="40" placeholder="Nama penerima">
+        </label>
+        <label class="field">
+          <span>Dari</span>
+          <input id="from" name="from" type="text" maxlength="40" placeholder="Namamu">
+        </label>
+      </div>
+
+      <label class="field">
+        <span>Judul kartu</span>
+        <input id="title" name="title" type="text" maxlength="48">
+      </label>
+
+      <div class="field">
+        <div class="field-head">
+          <label for="msg">Pesan</label>
+          <button class="link-btn" id="shuffle" type="button">Ganti contoh pesan</button>
+        </div>
+        <textarea id="msg" name="msg" rows="5" maxlength="280"></textarea>
+        <span class="count" id="count" aria-live="polite">0 / 280</span>
+      </div>
+
+      <div class="field">
+        <label class="check" for="useDate">
+          <input id="useDate" type="checkbox">
+          <span>Tulis tanggal di kartu</span>
+        </label>
+        <input id="date" type="date" aria-label="Tanggal kartu" hidden>
+      </div>
+
+      <fieldset class="group">
+        <legend>Warna</legend>
+        <div class="swatches" id="swatches" role="radiogroup" aria-label="Pilih palet warna"></div>
+      </fieldset>
+
+      <fieldset class="group">
+        <legend>Huruf</legend>
+        <div class="fonts" id="fonts" role="radiogroup" aria-label="Pilih gaya huruf"></div>
+      </fieldset>
+
+      <button class="link-btn reset" id="reset" type="button">Mulai kartu baru</button>
+    </form>
+  </main>
+
+  <footer class="foot">
+    <p>Isi kartu tersimpan di dalam link-nya sendiri. Tidak ada yang dikirim ke server.</p>
+  </footer>
+</div>
+
+<!-- Tampilan penerima -->
+<div id="receive" class="receive" hidden>
+  <div class="scene" id="scene">
+    <p class="scene-note" id="sceneNote">Ada kartu untukmu</p>
+    <div class="envelope" id="envelope">
+      <div class="env-back"></div>
+      <div class="env-card" id="envCard"></div>
+      <div class="env-front">
+        <div class="env-address">
+          <span class="env-to-label">Untuk</span>
+          <span class="env-to" id="envTo"></span>
+          <span class="env-from" id="envFrom"></span>
+        </div>
+        <div class="env-stamp" id="envStamp" aria-hidden="true"></div>
+        <svg class="env-postmark" viewBox="0 0 120 120" aria-hidden="true">
+          <circle cx="60" cy="60" r="50" fill="none" stroke="currentColor" stroke-width="3"/>
+          <circle cx="60" cy="60" r="36" fill="none" stroke="currentColor" stroke-width="2"/>
+          <text id="envPostDate" x="60" y="66" text-anchor="middle" font-size="13" fill="currentColor"></text>
+          <path d="M115 40c20 0 20 10 40 10s20-10 40-10M115 60c20 0 20 10 40 10s20-10 40-10M115 80c20 0 20 10 40 10s20-10 40-10" fill="none" stroke="currentColor" stroke-width="3"/>
+        </svg>
+      </div>
+      <div class="env-flap"></div>
+    </div>
+  </div>
+  <div class="receive-actions">
+    <button class="btn primary big" id="open" type="button">Buka kartu</button>
+    <div class="after" id="after" hidden>
+      <button class="btn primary" id="rDownload" type="button">Unduh gambar</button>
+      <button class="btn" id="reply" type="button">Balas dengan kartu</button>
+      <button class="btn quiet" id="makeOwn" type="button">Buat kartu sendiri</button>
+    </div>
+  </div>
+  <canvas id="rfx" class="fx full" aria-hidden="true"></canvas>
+  <button class="back-edit" id="backEdit" type="button" hidden>Kembali mengedit</button>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="art.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
